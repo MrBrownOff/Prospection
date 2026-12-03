@@ -24,6 +24,8 @@ Usage :
 """
 import argparse
 import concurrent.futures as cf
+import datetime
+import difflib
 import hashlib
 import html
 import io
@@ -167,6 +169,29 @@ def unite_txt(ligne, t) -> str:
 # --------------------------------------------------------------------------
 # Sections (une page de titre par section)
 # --------------------------------------------------------------------------
+def ordonner_fr(lignes):
+    """FR : ordre du XLSX, avec un produit mal place ramene dans son groupe.
+
+    Les groupes (meme description) gardent leur ordre d'apparition dans le XLSX.
+    A l'interieur d'un groupe : epaisseur puis largeur croissantes (tri stable,
+    donc l'ordre du XLSX est conserve a dimensions egales).
+    Retourne (lignes, codes deplaces).
+    """
+    groupes = OrderedDict()
+    for r in lignes:
+        groupes.setdefault(r["Description"].strip().lower(), []).append(r)
+    resultat = []
+    for groupe in groupes.values():
+        resultat += sorted(groupe, key=lambda r: dims_numeriques(r["Dimensions"]))
+    avant = [r["Code"] for r in lignes]
+    apres = [r["Code"] for r in resultat]
+    deplaces = []
+    for op, _, _, j1, j2 in difflib.SequenceMatcher(None, avant, apres, autojunk=False).get_opcodes():
+        if op in ("insert", "replace"):
+            deplaces += apres[j1:j2]
+    return resultat, deplaces
+
+
 def definir_section(ligne):
     cat, ess, fin = ligne["Catégorie"], ligne["Essence"], ligne["Finition"]
     if cat not in CAT_PARENT:
@@ -374,7 +399,8 @@ def main():
     ap.add_argument("--csv-fr", required=True)
     ap.add_argument("--csv-en", required=True)
     ap.add_argument("--sortie", required=True)
-    ap.add_argument("--date", default="2026/11", help="date du pied de page (defaut : 2026/11)")
+    ap.add_argument("--date", default=datetime.date.today().strftime("%Y/%m/%d"),
+                    help="date du pied de page (defaut : date du jour, AAAA/MM/JJ)")
     ap.add_argument("--ignorer", default="MM1441263,M14896",
                     help="codes 'publish' a ignorer meme sans PDSF (separes par des virgules)")
     ap.add_argument("--cache", default=None, help="dossier de cache des images")
@@ -468,6 +494,11 @@ def main():
                                          f"{r['Essence']!r} / {r['Finition']!r} ({r['Code']})")
                     r["_meta"] = f'{ESSENCE_EN[r["Essence"]]} / {FINITION_EN[r["Finition"]]}'
                 lignes.append(r)
+            if lang == "fr":
+                lignes, deplaces = ordonner_fr(lignes)
+                if deplaces:
+                    rapport.append("[FR] produits replaces dans leur groupe (tri par dimension) : "
+                                   + ", ".join(deplaces))
             if lang == "en":
                 # EN : tri alphabetique sur la description anglaise, puis dimensions, puis no
                 lignes.sort(key=lambda r: (r["_desc"].lower(), *dims_numeriques(r["Dimensions"]),
