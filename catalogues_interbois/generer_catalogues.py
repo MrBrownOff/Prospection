@@ -514,6 +514,16 @@ def main():
     sans_prix = retenus[retenus.index.isin(manquants_prix.index)]
     if len(sans_prix):
         raise SystemExit("PDSF manquant ou invalide dans le XLSX pour : " + ", ".join(sans_prix["Code"]))
+    # Qte palette et paquet : toujours reprises de la version FR d'Airtable (qte_palette, qte_paquet)
+    fr_pub = publies["fr"].set_index("_k")
+    chg = []
+    for i, r in retenus.iterrows():
+        pal = str(fr_pub.at[r["_k"], "qte_palette"]).strip()
+        pqt = str(fr_pub.at[r["_k"], "qte_paquet"]).strip()
+        if (pal, pqt) != (r["Pal."], r["Pqt."]):
+            chg.append(f'{r["Code"]} (XLSX {r["Pal."] or "vide"}/{r["Pqt."] or "vide"} -> FR {pal or "vide"}/{pqt or "vide"})')
+        retenus.at[i, "Pal."], retenus.at[i, "Pqt."] = pal, pqt
+    rapport.append(f"Pal./Pqt. repris de la version FR : {len(chg)} differences avec le XLSX -> " + "; ".join(chg))
     rapport.append(f"Produits retenus : {len(retenus)}")
 
     # ---- sections (ordre : categorie parente, puis premiere apparition dans le XLSX)
