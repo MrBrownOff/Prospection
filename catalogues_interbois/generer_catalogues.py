@@ -100,7 +100,7 @@ FINITION_EN = {
 TEXTES = {
     "fr": {
         "no": "NO", "dessin": "DESSIN", "desc": "DESCRIPTION", "dim": "DIMENSIONS",
-        "qte": "QTÉ MCX", "pal": "PAL", "pqt": "PQT", "long": "LONGUEUR", "prix": "*PDSF",
+        "qte": "QTÉ MCX", "pal": "PAL", "pqt": "PQT", "long": "LONGUEUR", "prix": "*PDSF", "esc": "ESCOMPTE<br>{p} %",
         "code": "Code :", "upc": "UPC :", "unite": "/ch", "unite_kit": "/kit",
         "unite_pl": "/p.l.",
         "note": "*Prix de détail suggéré par le fournisseur (le détaillant peut vendre à un prix différent).",
@@ -108,7 +108,7 @@ TEXTES = {
     },
     "en": {
         "no": "NO", "dessin": "DRAWING", "desc": "DESCRIPTION", "dim": "DIMENSIONS",
-        "qte": "PACKAGING QTY", "pal": "SKID", "pqt": "PKG", "long": "LENGTH", "prix": "*MSRP",
+        "qte": "PACKAGING QTY", "pal": "SKID", "pqt": "PKG", "long": "LENGTH", "prix": "*MSRP", "esc": "{p}%<br>DISCOUNT",
         "code": "Code:", "upc": "UPC:", "unite": "/ea", "unite_kit": "/kit",
         "unite_pl": "/lf",
         "note": "*Manufacturer's suggested retail price (retailer may sell at a different price).",
@@ -156,6 +156,13 @@ def prix_txt(valeur: float, lang: str) -> str:
         s = f"{valeur:,.2f}".replace(",", " ").replace(".", ",")
         return f"{s} $"
     return f"${valeur:,.2f}"
+
+
+def prix_escompte(valeur: str, pct: int) -> float:
+    """PDSF apres escompte, arrondi au cent (demi vers le haut), calcul decimal exact."""
+    from decimal import Decimal, ROUND_HALF_UP
+    net = Decimal(str(valeur)) * (Decimal(100) - Decimal(pct)) / Decimal(100)
+    return float(net.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
 def unite_txt(ligne, t) -> str:
@@ -260,8 +267,10 @@ def preparer_images(urls, cache: Path):
 # --------------------------------------------------------------------------
 # HTML / CSS
 # --------------------------------------------------------------------------
-def css(avec_prix: bool) -> str:
-    if avec_prix:
+def css(avec_prix: bool, escompte=None) -> str:
+    if escompte is not None:
+        cols = [33.8, 68.0, 80.0, 74.0, 36.0, 36.0, 130.0, 52.0, 57.6]
+    elif avec_prix:
         cols = [33.8, 73.4, 90.7, 79.9, 39.6, 39.6, 141.1, 69.1]
     else:
         cols = [40.3, 84.2, 102.2, 85.0, 45.4, 45.4, 164.9]
@@ -283,6 +292,7 @@ table.t {{ position: absolute; left: 22.3pt; top: 84.2pt; width: 567.4pt; table-
 {colcss}
 th {{ background: #111; color: #fff; font-weight: 700; font-size: 9.6pt; text-align: center; border: .6pt solid #000;
       padding: 3.8pt 2pt; height: 20.2pt; line-height: 1.2; vertical-align: middle; }}
+th.esc {{ font-size: 7.6pt; line-height: 1.25; }}
 th.sub {{ font-size: 6.8pt; padding: 0 1pt; height: 11.4pt; background: #111; border-color: #2a2a2a; }}
 td {{ height: 48.8pt; border: .5pt solid #222; text-align: center; vertical-align: middle; padding: 1pt 3pt; overflow: hidden; }}
 td.desc {{ padding: 1pt 6pt; }}
@@ -305,7 +315,7 @@ td.px .u {{ font-size: 6.2pt; color: #555; margin-top: 2pt; }}
 """
 
 
-def page_html(sect, lignes, i, n, t, lang, avec_prix, date_txt, images, logo_uri):
+def page_html(sect, lignes, i, n, t, lang, avec_prix, date_txt, images, logo_uri, escompte=None):
     e = html.escape
     point = sect["point"]
     # bord droit du texte : 536.4pt si point de couleur, sinon 573pt (en pt depuis la gauche de la page)
@@ -321,15 +331,19 @@ def page_html(sect, lignes, i, n, t, lang, avec_prix, date_txt, images, logo_uri
         h.append(f'<div class="point" style="background:{point}"></div>')
     # tableau
     h.append('<table class="t"><colgroup>' + "".join(
-        f'<col class="c{k}">' for k in range(8 if avec_prix else 7)) + "</colgroup>")
+        f'<col class="c{k}">' for k in range((9 if escompte is not None else 8) if avec_prix else 7)) + "</colgroup>")
     h.append("<thead><tr>")
     h.append(f'<th>{t["no"]}</th><th>{t["dessin"]}</th><th>{t["desc"]}</th><th>{t["dim"]}</th>'
              f'<th colspan="2">{t["qte"]}</th><th>{t["long"]}</th>')
     if avec_prix:
         h.append(f'<th>{t["prix"]}</th>')
+    if escompte is not None:
+        h.append('<th class="esc">' + t["esc"].format(p=escompte) + '</th>')
     h.append(f'</tr><tr><th class="sub"></th><th class="sub"></th><th class="sub"></th><th class="sub"></th>'
              f'<th class="sub">{t["pal"]}</th><th class="sub">{t["pqt"]}</th><th class="sub"></th>')
     if avec_prix:
+        h.append('<th class="sub"></th>')
+    if escompte is not None:
         h.append('<th class="sub"></th>')
     h.append("</tr></thead><tbody>")
     for r in lignes:
@@ -350,6 +364,9 @@ def page_html(sect, lignes, i, n, t, lang, avec_prix, date_txt, images, logo_uri
         if avec_prix:
             h.append(f'<td class="px"><div class="p">{e(prix_txt(float(r["PDSF"]), lang))}</div>'
                      f'<div class="u">{e(unite_txt(r, t))}</div></td>')
+        if escompte is not None:
+            h.append(f'<td class="px"><div class="p">{e(prix_txt(prix_escompte(r["PDSF"], escompte), lang))}</div>'
+                     f'<div class="u">{e(unite_txt(r, t))}</div></td>')
         h.append("</tr>")
     h.append("</tbody></table>")
     if avec_prix:
@@ -361,17 +378,17 @@ def page_html(sect, lignes, i, n, t, lang, avec_prix, date_txt, images, logo_uri
     return "\n".join(h)
 
 
-def construire_html(sections, lang, avec_prix, date_txt, images, logo_uri):
+def construire_html(sections, lang, avec_prix, date_txt, images, logo_uri, escompte=None):
     t = TEXTES[lang]
     pages = []
     for sect, lignes in sections:
         for k in range(0, len(lignes), LIGNES_PAR_PAGE):
             pages.append((sect, lignes[k:k + LIGNES_PAR_PAGE]))
     n = len(pages)
-    corps = "\n".join(page_html(s, l, i + 1, n, t, lang, avec_prix, date_txt, images, logo_uri)
+    corps = "\n".join(page_html(s, l, i + 1, n, t, lang, avec_prix, date_txt, images, logo_uri, escompte)
                       for i, (s, l) in enumerate(pages))
     doc = (f'<!DOCTYPE html><html lang="{lang}"><head><meta charset="utf-8">'
-           f"<style>{css(avec_prix)}</style></head><body>{corps}</body></html>")
+           f"<style>{css(avec_prix, escompte)}</style></head><body>{corps}</body></html>")
     return doc, n
 
 
@@ -403,6 +420,9 @@ def main():
                     help="date du pied de page (defaut : date du jour, AAAA/MM/JJ)")
     ap.add_argument("--ignorer", default="MM1441263,M14896",
                     help="codes 'publish' a ignorer meme sans PDSF (separes par des virgules)")
+    ap.add_argument("--escompte", type=int, default=None,
+                    help="mode revendeur : produits avec UPC (Airtable) et PDSF seulement, "
+                         "colonne de prix apres escompte de N %% a cote du PDSF, 2 PDF (FR, EN)")
     ap.add_argument("--cache", default=None, help="dossier de cache des images")
     args = ap.parse_args()
 
@@ -443,14 +463,45 @@ def main():
                          f"{sorted(cles['fr'] - cles['en'])}\n  EN seulement : {sorted(cles['en'] - cles['fr'])}")
     publish = cles["fr"]
 
-    absents = sorted(publish - set(x["_k"]) - ignores)
-    if absents:
-        raise SystemExit("Produits 'publish' sans ligne dans le XLSX (donc sans PDSF) :\n  "
-                         + ", ".join(absents) + "\nAjoutez-les au XLSX ou passez --ignorer.")
+    def verifier_absents(ensemble):
+        absents = sorted(ensemble - set(x["_k"]) - ignores)
+        if absents:
+            raise SystemExit("Produits 'publish' sans ligne dans le XLSX (donc sans PDSF) :\n  "
+                             + ", ".join(absents) + "\nAjoutez-les au XLSX ou passez --ignorer.")
+
+    if args.escompte is None:
+        verifier_absents(publish)
     rapport.append("Ignores volontairement (publish, absents du XLSX) : " +
                    (", ".join(sorted(ignores & publish)) or "aucun"))
     hors = x[~x["_k"].isin(publish)]
     rapport.append(f"Lignes du XLSX exclues (pas 'publish') : {len(hors)} -> " + ", ".join(hors["Code"]))
+
+    if args.escompte is not None:
+        if not 0 < args.escompte < 100:
+            raise SystemExit("--escompte doit etre entre 1 et 99")
+        # UPC selon Airtable (champ upc) : doit etre identique en FR et en EN
+        upc_at = {}
+        for lang, p in publies.items():
+            upc_at[lang] = {k: str(v).strip() for k, v in zip(p["_k"], p["upc"])}
+        avec_upc = {k for k in publish if upc_at["fr"].get(k, "") and upc_at["en"].get(k, "")}
+        diff = sorted(k for k in publish if bool(upc_at["fr"].get(k, "")) != bool(upc_at["en"].get(k, "")))
+        if diff:
+            rapport.append("ATTENTION UPC present dans une seule langue (exclus) : " + ", ".join(diff))
+        # coherence Airtable / XLSX
+        ecarts = []
+        for _, r in x[x["_k"].isin(avec_upc)].iterrows():
+            a = upc_at["fr"][r["_k"]]
+            if re.fullmatch(r"\d+\.0+", a):
+                a = a.split(".")[0]
+            if a != str(r["UPC"]).strip():
+                ecarts.append(f'{r["Code"]} (Airtable {a} / XLSX {r["UPC"]})')
+        rapport.append("Ecarts UPC Airtable vs XLSX : " + ("; ".join(ecarts) or "aucun"))
+        sans_upc = sorted(publish - avec_upc - ignores)
+        rapport.append(f"Produits 'publish' exclus faute d'UPC Airtable : {len(sans_upc)} -> " + ", ".join(sans_upc))
+        publish = avec_upc
+        verifier_absents(publish)  # en mode escompte, seuls les produits avec UPC exigent un PDSF
+        hors = x[~x["_k"].isin(publish)]
+        rapport.append(f"Lignes du XLSX exclues (mode escompte) : {len(hors)}")
 
     retenus = x[x["_k"].isin(publish)].copy()
     sans_prix = retenus[retenus.index.isin(manquants_prix.index)]
@@ -504,9 +555,10 @@ def main():
                 lignes.sort(key=lambda r: (r["_desc"].lower(), *dims_numeriques(r["Dimensions"]),
                                            int(re.sub(r"\D", "", r["No"]) or 0), r["_ordre"]))
             sections.append((s, lignes))
-        for avec_prix in (False, True):
-            nom_fichier = f"Catalogue_{lang.upper()}_{'avec' if avec_prix else 'sans'}_PDSF.pdf"
-            doc, n = construire_html(sections, lang, avec_prix, args.date, images, logo_uri)
+        for avec_prix in ((True,) if args.escompte is not None else (False, True)):
+            nom_fichier = (f"Catalogue_{lang.upper()}_PDSF_escompte{args.escompte}.pdf" if args.escompte is not None
+                           else f"Catalogue_{lang.upper()}_{'avec' if avec_prix else 'sans'}_PDSF.pdf")
+            doc, n = construire_html(sections, lang, avec_prix, args.date, images, logo_uri, args.escompte)
             chemin_pdf = sortie / nom_fichier
             rendre_pdf(doc, sortie / f"_{nom_fichier}.html", chemin_pdf)
             (sortie / f"_{nom_fichier}.html").unlink()
