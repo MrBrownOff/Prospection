@@ -491,7 +491,7 @@ def main():
         upc_at = {}
         for lang, p in publies.items():
             upc_at[lang] = {k: str(v).strip() for k, v in zip(p["_k"], p["upc"])}
-        avec_upc = {k for k in publish if upc_at["fr"].get(k, "") and upc_at["en"].get(k, "")}
+        avec_upc = {k for k in publish if upc_at["fr"].get(k, "")}  # la version FR fait reference
         exclus = {norm(c) for c in args.exclure.split(",") if c.strip()}
         rapport.append("Exclus sur demande : " + (", ".join(sorted(exclus & avec_upc)) or "aucun")
                        + (" | codes demandes introuvables ou sans UPC : " + ", ".join(sorted(exclus - avec_upc))
@@ -499,7 +499,7 @@ def main():
         avec_upc -= exclus
         diff = sorted(k for k in publish if bool(upc_at["fr"].get(k, "")) != bool(upc_at["en"].get(k, "")))
         if diff:
-            rapport.append("ATTENTION UPC present dans une seule langue (exclus) : " + ", ".join(diff))
+            rapport.append("ATTENTION UPC present dans une seule langue (FR fait reference) : " + ", ".join(diff))
         # coherence Airtable / XLSX
         ecarts = []
         for _, r in x[x["_k"].isin(avec_upc)].iterrows():
