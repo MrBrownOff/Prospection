@@ -423,12 +423,14 @@ def main():
     ap.add_argument("--escompte", type=int, default=None,
                     help="mode revendeur : produits avec UPC (Airtable) et PDSF seulement, "
                          "colonne de prix apres escompte de N %% a cote du PDSF, 2 PDF (FR, EN)")
+    ap.add_argument("--exclure", default="",
+                    help="codes a exclure du catalogue (separes par des virgules)")
     ap.add_argument("--cache", default=None, help="dossier de cache des images")
     args = ap.parse_args()
 
     sortie = Path(args.sortie).resolve()
     sortie.mkdir(parents=True, exist_ok=True)
-    cache = Path(args.cache) if args.cache else sortie / "_cache_images"
+    cache = Path(args.cache).resolve() if args.cache else sortie / "_cache_images"
     ignores = {norm(c) for c in args.ignorer.split(",") if c.strip()}
     rapport = []
 
@@ -484,6 +486,11 @@ def main():
         for lang, p in publies.items():
             upc_at[lang] = {k: str(v).strip() for k, v in zip(p["_k"], p["upc"])}
         avec_upc = {k for k in publish if upc_at["fr"].get(k, "") and upc_at["en"].get(k, "")}
+        exclus = {norm(c) for c in args.exclure.split(",") if c.strip()}
+        rapport.append("Exclus sur demande : " + (", ".join(sorted(exclus & avec_upc)) or "aucun")
+                       + (" | codes demandes introuvables ou sans UPC : " + ", ".join(sorted(exclus - avec_upc))
+                          if exclus - avec_upc else ""))
+        avec_upc -= exclus
         diff = sorted(k for k in publish if bool(upc_at["fr"].get(k, "")) != bool(upc_at["en"].get(k, "")))
         if diff:
             rapport.append("ATTENTION UPC present dans une seule langue (exclus) : " + ", ".join(diff))
