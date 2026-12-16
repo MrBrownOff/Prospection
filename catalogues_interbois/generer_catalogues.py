@@ -165,6 +165,12 @@ def prix_escompte(valeur: str, pct: int) -> float:
     return float(net.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP))
 
 
+def upc_txt(v: str) -> str:
+    """UPC complete a 12 chiffres (zeros de tete) ; vide si absent."""
+    v = str(v).strip()
+    return v.zfill(12) if v.isdigit() else v
+
+
 def unite_txt(ligne, t) -> str:
     if ligne["Code"].upper().endswith("-KIT"):
         return t["unite_kit"]
@@ -360,7 +366,7 @@ def page_html(sect, lignes, i, n, t, lang, avec_prix, date_txt, images, logo_uri
         h.append(f'<td class="dim"><div class="d">{e(r["Dimensions"])}</div>{couv}</td>')
         h.append(f'<td class="q">{e(r["Pal."])}</td><td class="q">{e(r["Pqt."])}</td>')
         h.append(f'<td class="lg"><div class="l">{e(r["Longueur"])}</div>'
-                 f'<div class="c">{t["code"]} {e(r["Code"])}<br>{t["upc"]} {e(r["UPC"])}</div></td>')
+                 f'<div class="c">{t["code"]} {e(r["Code"])}<br>{t["upc"]} {e(upc_txt(r["UPC"]))}</div></td>')
         if avec_prix:
             h.append(f'<td class="px"><div class="p">{e(prix_txt(float(r["PDSF"]), lang))}</div>'
                      f'<div class="u">{e(unite_txt(r, t))}</div></td>')
