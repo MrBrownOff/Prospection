@@ -171,6 +171,40 @@ def upc_txt(v: str) -> str:
     return v.zfill(12) if v.isdigit() else v
 
 
+def ecrire_excel(sections, chemin, pct):
+    """Excel FR : une ligne par produit, dans l'ordre du PDF (sections, puis lignes)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font, PatternFill, Alignment
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Catalogue"
+    entetes = ["Section", "Catégorie", "No", "Description", "Essence", "Finition", "Dimensions", "Longueur",
+               "Couvrance", "Code", "UPC", "Pal.", "Pqt.", "Unité", "PDSF", f"Escompte {pct} %"]
+    ws.append(entetes)
+    t = TEXTES["fr"]
+    for s, lignes in sections:
+        section = " / ".join(s["fr"])
+        for r in lignes:
+            pdsf = float(r["PDSF"])
+            ws.append([section, r["Catégorie"], r["No"], r["_desc"], r["Essence"], r["Finition"],
+                       r["Dimensions"], r["Longueur"], r["Couvrance"], r["Code"], upc_txt(r["UPC"]),
+                       r["Pal."], r["Pqt."], unite_txt(r, t), pdsf, prix_escompte(r["PDSF"], pct)])
+    for c in ws[1]:
+        c.font = Font(bold=True, color="FFFFFF")
+        c.fill = PatternFill("solid", fgColor="111111")
+        c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    for row in ws.iter_rows(min_row=2):
+        row[10].number_format = "@"  # UPC en texte (zeros de tete)
+        for c in (row[14], row[15]):
+            c.number_format = '#,##0.00 "$"'
+    larg = [38, 24, 8, 22, 12, 22, 18, 10, 14, 16, 15, 8, 8, 8, 12, 14]
+    for i, w in enumerate(larg):
+        ws.column_dimensions[chr(65 + i)].width = w
+    ws.freeze_panes = "A2"
+    ws.auto_filter.ref = ws.dimensions
+    wb.save(chemin)
+
+
 def unite_txt(ligne, t) -> str:
     if ligne["Code"].upper().endswith("-KIT"):
         return t["unite_kit"]
@@ -578,6 +612,9 @@ def main():
                 lignes.sort(key=lambda r: (r["_desc"].lower(), *dims_numeriques(r["Dimensions"]),
                                            int(re.sub(r"\D", "", r["No"]) or 0), r["_ordre"]))
             sections.append((s, lignes))
+        if lang == "fr" and args.escompte is not None:
+            ecrire_excel(sections, sortie / f"Catalogue_FR_PDSF_escompte{args.escompte}.xlsx", args.escompte)
+            rapport.append("Excel FR ecrit (meme ordre que le PDF)")
         for avec_prix in ((True,) if args.escompte is not None else (False, True)):
             nom_fichier = (f"Catalogue_{lang.upper()}_PDSF_escompte{args.escompte}.pdf" if args.escompte is not None
                            else f"Catalogue_{lang.upper()}_{'avec' if avec_prix else 'sans'}_PDSF.pdf")
